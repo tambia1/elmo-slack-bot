@@ -1,0 +1,26 @@
+# Paste this into https://api.slack.com/apps -> Create New App -> From a manifest
+display_information:
+  name: Elmo
+  description: Mention @Elmo and Claude will answer, using the recent conversation as context.
+  background_color: "#c0392b"
+features:
+  bot_user:
+    display_name: Elmo
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read   # receive @Elmo mentions
+      - channels:history    # read recent messages in public channels
+      - groups:history      # read recent messages in private channels
+      - chat:write          # post replies
+      - users:read          # show people's names instead of user IDs
+settings:
+  event_subscriptions:
+    bot_events:
+      - app_mention
+  interactivity:
+    is_enabled: false
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

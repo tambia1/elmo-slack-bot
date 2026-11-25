@@ -1,0 +1,117 @@
+# Elmo, a Slack bot powered by Claude
+
+Mention `@Elmo` in a channel ("what do you think @Elmo?") and Elmo replies in a thread.
+Before answering, it reads the mention plus the 20 messages before it (or the thread, if you're in one),
+sends them to Claude and posts Claude's answer.
+
+```
+Slack  --app_mention-->  Elmo (this app, Socket Mode)
+                           |-- conversations.history / replies  (last 20 messages)
+                           |-- Claude API (claude-haiku-5-5 by default)
+Slack  <--chat.update----- '
+```
+
+## 1. Create the Slack app (about 5 minutes)
+
+1. Go to <https://api.slack.com/apps>, click **Create New App**, then **From a manifest**.
+2. Pick your workspace, paste the contents of [`slack-app-manifest.yaml`](slack-app-manifest.yaml) and click **Create**.
+3. **Basic Information → App-Level Tokens → Generate Token and Scopes.** Name it `socket`, add the
+   `connections:write` scope and click **Generate**. Copy the `xapp-...` token. This is `SLACK_APP_TOKEN`.
+4. **Install App → Install to Workspace** (a workspace admin may need to approve it).
+   Copy the **Bot User OAuth Token** (`xoxb-...`). This is `SLACK_BOT_TOKEN`.
+
+## 2. Get an Anthropic API key
+
+Create one at <https://platform.claude.com> (Settings → API Keys). This is `ANTHROPIC_API_KEY`.
+
+## 3. Configure and run
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+Fill in the three tokens in `.env`, then start Elmo:
+
+```bash
+npm run dev
+```
+
+You should see `Elmo is running`. Because it uses Socket Mode, it works from your laptop with no public URL.
+
+For production, build and run the compiled version:
+
+```bash
+npm run build && npm start
+```
+
+## 4. Use it
+
+In Slack, invite Elmo to a channel:
+
+```
+/invite @Elmo
+```
+
+Then ask something like `what do you think @Elmo?`. Elmo posts "_Elmo is thinking..._" and replaces it with the answer.
+
+## PR reviews (optional)
+
+Paste a GitHub pull request link in a mention:
+
+```
+@Elmo review https://github.com/your-org/your-repo/pull/123
+@Elmo can you check this one for security issues? https://github.com/your-org/your-repo/pull/124
+```
+
+Elmo reads the PR (description, diff and the full versions of the changed files) and posts a review in the
+thread, grouped into *Must fix*, *Should fix* and *Nit*. It only reads from GitHub and never comments on the PR.
+
+**Setup**
+
+1. On GitHub go to **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. **Resource owner:** the account or organization that owns the repos.
+3. **Repository access:** *Only select repositories*, then pick the repos Elmo may review (you can add more later).
+4. **Permissions → Repository permissions:** *Contents: Read-only* and *Pull requests: Read-only*.
+5. Put the token in `.env` as `GITHUB_TOKEN=github_pat_...`, and optionally list the repos in `ALLOWED_REPOS`.
+6. Restart Elmo. The terminal says `PR reviews enabled`.
+
+If the owner is an organization, an org admin may need to approve the token.
+
+**Repos under several owners:** a fine-grained token covers one owner, so create one token per owner and set
+`GITHUB_TOKENS=my-org=github_pat_aaa,my-username=github_pat_bbb` instead.
+
+A review sends much more text to Claude than a chat reply: roughly $0.05–$0.50 per PR, depending on its size.
+
+## Settings (`.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CONTEXT_MESSAGES` | `20` | How many earlier messages Claude sees |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` | Claude model to use (other options and prices are listed in `.env.example`) |
+| `REPLY_IN_THREAD` | `true` | `false` replies straight in the channel instead of a thread |
+| `GITHUB_TOKEN` | empty | GitHub token for PR reviews (empty = reviews off) |
+| `GITHUB_TOKENS` | empty | Per-owner tokens: `owner=token,owner2=token2` |
+| `ALLOWED_REPOS` | empty | `owner/repo` list Elmo may review (empty = any repo the token can see) |
+
+Elmo's personality and formatting rules are in the system prompt in [`src/claude.ts`](src/claude.ts).
+
+## Notes
+
+- Elmo only sees channels it has been invited to.
+- Message text from the channel is sent to the Anthropic API. Check that this fits your workspace's data policy.
+- Refusal fallback is on: if Claude's safety classifier declines a request, the API retries it on a
+  fallback model in the same call (not available for Haiku models). To turn it off, edit `refusalFallback()` in `src/claude.ts`.
+
+## Project layout
+
+| File | What it does |
+|---|---|
+| `src/index.ts` | Starts the Slack app and handles `app_mention` |
+| `src/slack-context.ts` | Fetches the recent messages and turns Slack markup into readable text |
+| `src/claude.ts` | System prompts and Claude API calls (chat and PR review) |
+| `src/github.ts` | Finds PR links and fetches the PR from GitHub |
+| `src/config.ts` | Reads settings from the environment |
