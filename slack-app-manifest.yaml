@@ -1,9 +1,13 @@
 # Paste this into https://api.slack.com/apps -> Create New App -> From a manifest
 display_information:
   name: Elmo
-  description: Mention @Elmo and Claude will answer, using the recent conversation as context.
+  description: Mention @Elmo (or DM Elmo) and Claude will answer, using the recent conversation as context.
   background_color: "#c0392b"
 features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true              # lets people DM Elmo
+    messages_tab_read_only_enabled: false   # ...and actually type in that DM
   bot_user:
     display_name: Elmo
     always_online: true
@@ -13,12 +17,14 @@ oauth_config:
       - app_mentions:read   # receive @Elmo mentions
       - channels:history    # read recent messages in public channels
       - groups:history      # read recent messages in private channels
+      - im:history          # read direct messages sent to Elmo
       - chat:write          # post replies
       - users:read          # show people's names instead of user IDs
 settings:
   event_subscriptions:
     bot_events:
       - app_mention
+      - message.im          # direct messages to Elmo
   interactivity:
     is_enabled: false
   org_deploy_enabled: false

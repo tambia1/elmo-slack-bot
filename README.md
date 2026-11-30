@@ -58,6 +58,9 @@ In Slack, invite Elmo to a channel:
 
 Then ask something like `what do you think @Elmo?`. Elmo posts "_Elmo is thinking..._" and replaces it with the answer.
 
+You can also message Elmo directly: open Elmo in Slack's sidebar (or search for it) and type in its **Messages** tab.
+No `@` needed; every message there is a question, and Elmo uses the earlier messages in that DM as context.
+
 ## PR reviews (optional)
 
 Paste a GitHub pull request link in a mention:
@@ -110,7 +113,7 @@ Elmo's personality and formatting rules are in the system prompt in [`src/claude
 
 | File | What it does |
 |---|---|
-| `src/index.ts` | Starts the Slack app and handles `app_mention` |
+| `src/index.ts` | Starts the Slack app and handles `app_mention` and direct messages |
 | `src/slack-context.ts` | Fetches the recent messages and turns Slack markup into readable text |
 | `src/claude.ts` | System prompts and Claude API calls (chat and PR review) |
 | `src/github.ts` | Finds PR links and fetches the PR from GitHub |

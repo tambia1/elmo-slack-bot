@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { RequestError } from "@octokit/request-error";
-import { App, LogLevel } from "@slack/bolt";
+import { App, type Logger, LogLevel } from "@slack/bolt";
+import type { WebClient } from "@slack/web-api";
 import { askClaude, reviewPullRequest } from "./claude.js";
 import { config } from "./config.js";
 import { fetchPullRequestForReview, findPullRequestLink, isRepoAllowed, tokenFor } from "./github.js";
@@ -16,14 +17,60 @@ const app = new App({
   logLevel: LogLevel.INFO,
 });
 
+/** A message Elmo should answer: an @mention in a channel, or a direct message. */
+interface Question {
+  channel: string;
+  ts: string;
+  threadTs?: string;
+  text: string;
+  /** Where to post the reply (undefined = top level of the conversation). */
+  replyThreadTs?: string;
+}
+
 app.event("app_mention", async ({ event, client, context, logger }) => {
-  // Reply in a thread under the mention (or keep going in the existing thread).
-  const threadTs = config.replyInThread ? (event.thread_ts ?? event.ts) : event.thread_ts;
-  const pr = findPullRequestLink(event.text);
+  await answer(
+    {
+      channel: event.channel,
+      ts: event.ts,
+      threadTs: event.thread_ts,
+      text: event.text,
+      // Reply in a thread under the mention (or keep going in the existing thread).
+      replyThreadTs: config.replyInThread ? (event.thread_ts ?? event.ts) : event.thread_ts,
+    },
+    { client, logger, botUserId: context.botUserId ?? "", botId: context.botId },
+  );
+});
+
+// Direct messages: every message a person sends Elmo in its DM is a question, no @mention needed.
+app.message(async ({ message, client, context, logger }) => {
+  if (message.channel_type !== "im") return;
+  // Ignore edits, deletions, and bot messages (including Elmo's own replies).
+  if (message.subtype !== undefined || ("bot_id" in message && message.bot_id)) return;
+  if (!message.text) return;
+
+  await answer(
+    {
+      channel: message.channel,
+      ts: message.ts,
+      threadTs: message.thread_ts,
+      text: message.text,
+      // A DM is already a private conversation, so reply inline unless the person wrote in a thread.
+      replyThreadTs: message.thread_ts,
+    },
+    { client, logger, botUserId: context.botUserId ?? "", botId: context.botId },
+  );
+});
+
+async function answer(
+  question: Question,
+  { client, logger, botUserId, botId }: { client: WebClient; logger: Logger; botUserId: string; botId?: string },
+) {
+  const threadTs = question.replyThreadTs;
+  const pr = findPullRequestLink(question.text);
 
   // Post a placeholder right away so people know Elmo is on it; we edit it with the answer.
   const placeholder = await client.chat.postMessage({
-    channel: event.channel,
+    channel: question.channel,
     thread_ts: threadTs,
     text: pr ? `_Elmo is reviewing ${pr.owner}/${pr.repo}#${pr.number}..._` : "_Elmo is thinking..._",
   });
@@ -31,21 +78,21 @@ app.event("app_mention", async ({ event, client, context, logger }) => {
   const finish = async (text: string) => {
     if (text.length > SLACK_MAX_CHARS) text = `${text.slice(0, SLACK_MAX_CHARS)}\n\n_(cut off: too long for Slack)_`;
     if (placeholder.ts) {
-      await client.chat.update({ channel: event.channel, ts: placeholder.ts, text });
+      await client.chat.update({ channel: question.channel, ts: placeholder.ts, text });
     } else {
-      await client.chat.postMessage({ channel: event.channel, thread_ts: threadTs, text });
+      await client.chat.postMessage({ channel: question.channel, thread_ts: threadTs, text });
     }
   };
 
   try {
     const lines = await fetchContext({
       client,
-      channel: event.channel,
-      mentionTs: event.ts,
-      threadTs: event.thread_ts,
+      channel: question.channel,
+      mentionTs: question.ts,
+      threadTs: question.threadTs,
       limit: config.contextMessages,
-      botUserId: context.botUserId ?? "",
-      botId: context.botId,
+      botUserId,
+      botId,
     });
     // Don't show Claude our own "thinking..." placeholder.
     const transcript = lines.filter((l) => l.ts !== placeholder.ts);
@@ -93,7 +140,7 @@ app.event("app_mention", async ({ event, client, context, logger }) => {
     const review = await reviewPullRequest(prDocument, transcript);
     await finish(`*Review of <${pr.url}|${repoName}#${pr.number}>*\n\n${review}`);
   } catch (error) {
-    logger.error("Failed to answer mention", error);
+    logger.error("Failed to answer message", error);
     let message = "Sorry, something went wrong while I was thinking. Please try again.";
     if (
       error instanceof Anthropic.BadRequestError &&
@@ -108,7 +155,7 @@ app.event("app_mention", async ({ event, client, context, logger }) => {
     }
     await finish(message).catch((e) => logger.error("Failed to post error message", e));
   }
-});
+}
 
 await app.start();
 console.log(`Elmo is running (model ${config.claudeModel}, ${config.contextMessages} messages of context).`);
