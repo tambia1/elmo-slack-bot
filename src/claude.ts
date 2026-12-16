@@ -1,8 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.js";
+import { ollamaChat } from "./ollama.js";
 import type { ChatLine } from "./slack-context.js";
 
-const client = new Anthropic();
+// Created on first use, so Elmo can start without an Anthropic key when it runs on Ollama.
+let anthropic: Anthropic | undefined;
+const client = () => (anthropic ??= new Anthropic());
 
 /**
  * If a safety classifier declines a request, the API can retry it on a fallback model in the same call.
@@ -38,8 +41,18 @@ function formatTranscript(lines: ChatLine[]): string {
   }.`;
 }
 
-export async function askClaude(lines: ChatLine[]): Promise<string> {
-  const response = await client.beta.messages.create({
+export async function askAI(lines: ChatLine[]): Promise<string> {
+  if (config.aiProvider === "ollama") {
+    const result = await ollamaChat({
+      model: config.ollamaModel,
+      system: SYSTEM_PROMPT,
+      user: formatTranscript(lines),
+      maxTokens: 4000,
+    });
+    return finishText(result.text, result.truncated);
+  }
+
+  const response = await client().beta.messages.create({
     model: config.claudeModel,
     max_tokens: 16000,
     // Chat replies don't need deep reasoning; raise to "high" for harder questions.
@@ -76,19 +89,26 @@ Leave out empty groups. Use \`code\` for identifiers and \`\`\`code blocks\`\`\`
 If the PR looks good, say so briefly; no need to list anything.`;
 
 export async function reviewPullRequest(prDocument: string, lines: ChatLine[]): Promise<string> {
+  const content = `${prDocument}\n\n${formatTranscript(lines)}\n\nReview the pull request above.`;
+
+  if (config.aiProvider === "ollama") {
+    const result = await ollamaChat({
+      model: config.ollamaReviewModel,
+      system: REVIEW_SYSTEM_PROMPT,
+      user: content,
+      maxTokens: 8000,
+    });
+    return finishText(result.text, result.truncated);
+  }
+
   // Streaming: PR input can be large, and streaming avoids HTTP timeouts on long requests.
-  const stream = client.beta.messages.stream({
+  const stream = client().beta.messages.stream({
     model: config.claudeModel,
     max_tokens: 32000,
     output_config: { effort: "high" },
     ...refusalFallback(),
     system: [{ type: "text", text: REVIEW_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-    messages: [
-      {
-        role: "user",
-        content: `${prDocument}\n\n${formatTranscript(lines)}\n\nReview the pull request above.`,
-      },
-    ],
+    messages: [{ role: "user", content }],
   });
   return replyText(await stream.finalMessage());
 }
@@ -102,8 +122,11 @@ function replyText(response: Anthropic.Beta.BetaMessage): string {
     .flatMap((block) => (block.type === "text" ? [block.text] : []))
     .join("")
     .trim();
+  return finishText(text, response.stop_reason === "max_tokens");
+}
 
+function finishText(text: string, truncated: boolean): string {
   if (!text) return "Hmm, I don't have anything useful to add here.";
-  if (response.stop_reason === "max_tokens") return `${text}\n\n_(reply cut off: it was too long)_`;
+  if (truncated) return `${text}\n\n_(reply cut off: it was too long)_`;
   return text;
 }

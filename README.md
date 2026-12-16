@@ -61,6 +61,26 @@ Then ask something like `what do you think @Elmo?`. Elmo posts "_Elmo is thinkin
 You can also message Elmo directly: open Elmo in Slack's sidebar (or search for it) and type in its **Messages** tab.
 No `@` needed; every message there is a question, and Elmo uses the earlier messages in that DM as context.
 
+## Running on a local model with Ollama (optional)
+
+Instead of Claude, Elmo can use a model running on your own machine through [Ollama](https://ollama.com).
+It's free and nothing leaves your computer, but answers are usually weaker and slower, especially PR reviews.
+
+1. Make sure Ollama is running and has the model (`ollama list`; `ollama pull <model>` if not).
+2. In `.env` set:
+
+   ```bash
+   AI_PROVIDER=ollama
+   OLLAMA_MODEL=qwen4:35b-a3b
+   ```
+
+3. Restart Elmo. The terminal says `Elmo is running (ollama at http://localhost:11434, model ...)`.
+
+`ANTHROPIC_API_KEY` isn't needed in this mode. To go back to Claude, set `AI_PROVIDER=claude` and restart.
+
+The first question after a while is slow because Ollama loads the model into memory.
+If replies seem to ignore earlier messages or a PR's code, raise `OLLAMA_CONTEXT` (uses more memory).
+
 ## PR reviews (optional)
 
 Paste a GitHub pull request link in a mention:
@@ -94,7 +114,13 @@ A review sends much more text to Claude than a chat reply: roughly $0.05–$0.50
 | Variable | Default | Meaning |
 |---|---|---|
 | `CONTEXT_MESSAGES` | `20` | How many earlier messages Claude sees |
+| `AI_PROVIDER` | `claude` | `claude` (Anthropic API) or `ollama` (local models) |
 | `CLAUDE_MODEL` | `claude-haiku-5-5` | Claude model to use (other options and prices are listed in `.env.example`) |
+| `OLLAMA_MODEL` | empty | Ollama model name from `ollama list` (required when `AI_PROVIDER=ollama`) |
+| `OLLAMA_REVIEW_MODEL` | `OLLAMA_MODEL` | Different Ollama model for PR reviews |
+| `OLLAMA_URL` | `http://localhost:11434` | Where Ollama runs |
+| `OLLAMA_CONTEXT` | `32768` | Tokens the local model can read at once |
+| `OLLAMA_THINK` | `false` | `true` lets thinking models reason first: better answers, much slower |
 | `REPLY_IN_THREAD` | `true` | `false` replies straight in the channel instead of a thread |
 | `GITHUB_TOKEN` | empty | GitHub token for PR reviews (empty = reviews off) |
 | `GITHUB_TOKENS` | empty | Per-owner tokens: `owner=token,owner2=token2` |
@@ -115,6 +141,7 @@ Elmo's personality and formatting rules are in the system prompt in [`src/claude
 |---|---|
 | `src/index.ts` | Starts the Slack app and handles `app_mention` and direct messages |
 | `src/slack-context.ts` | Fetches the recent messages and turns Slack markup into readable text |
-| `src/claude.ts` | System prompts and Claude API calls (chat and PR review) |
+| `src/claude.ts` | System prompts, and sends chat and PR reviews to Claude or Ollama |
+| `src/ollama.ts` | Calls a local Ollama model |
 | `src/github.ts` | Finds PR links and fetches the PR from GitHub |
 | `src/config.ts` | Reads settings from the environment |

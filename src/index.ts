@@ -2,9 +2,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { RequestError } from "@octokit/request-error";
 import { App, type Logger, LogLevel } from "@slack/bolt";
 import type { WebClient } from "@slack/web-api";
-import { askClaude, reviewPullRequest } from "./claude.js";
+import { askAI, reviewPullRequest } from "./claude.js";
 import { config } from "./config.js";
 import { fetchPullRequestForReview, findPullRequestLink, isRepoAllowed, tokenFor } from "./github.js";
+import { OllamaError } from "./ollama.js";
 import { fetchContext } from "./slack-context.js";
 
 // Slack rejects messages longer than this.
@@ -67,6 +68,9 @@ async function answer(
 ) {
   const threadTs = question.replyThreadTs;
   const pr = findPullRequestLink(question.text);
+  const started = Date.now();
+  const time = new Date().toLocaleTimeString();
+  console.log(`\n[${time}] ${pr ? "PR review" : "Question"} in ${question.channel}: ${oneLine(question.text)}`);
 
   // Post a placeholder right away so people know Elmo is on it; we edit it with the answer.
   const placeholder = await client.chat.postMessage({
@@ -76,6 +80,7 @@ async function answer(
   });
 
   const finish = async (text: string) => {
+    console.log(`[replied after ${((Date.now() - started) / 1000).toFixed(1)}s, ${text.length} chars]`);
     if (text.length > SLACK_MAX_CHARS) text = `${text.slice(0, SLACK_MAX_CHARS)}\n\n_(cut off: too long for Slack)_`;
     if (placeholder.ts) {
       await client.chat.update({ channel: question.channel, ts: placeholder.ts, text });
@@ -98,7 +103,7 @@ async function answer(
     const transcript = lines.filter((l) => l.ts !== placeholder.ts);
 
     if (!pr) {
-      await finish(await askClaude(transcript));
+      await finish(await askAI(transcript));
       return;
     }
 
@@ -142,7 +147,9 @@ async function answer(
   } catch (error) {
     logger.error("Failed to answer message", error);
     let message = "Sorry, something went wrong while I was thinking. Please try again.";
-    if (
+    if (error instanceof OllamaError) {
+      message = error.userMessage;
+    } else if (
       error instanceof Anthropic.BadRequestError &&
       // The API has no error code for this case, only the message text.
       /credit balance/i.test(error.message)
@@ -157,8 +164,20 @@ async function answer(
   }
 }
 
+/** Shortens a message for the log: one line, at most 200 characters. */
+function oneLine(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > 200 ? `${flat.slice(0, 200)}...` : flat;
+}
+
 await app.start();
-console.log(`Elmo is running (model ${config.claudeModel}, ${config.contextMessages} messages of context).`);
+const aiDescription =
+  config.aiProvider === "ollama"
+    ? `ollama at ${config.ollamaUrl}, model ${config.ollamaModel}` +
+      (config.ollamaReviewModel !== config.ollamaModel ? `, reviews with ${config.ollamaReviewModel}` : "") +
+      `, context ${config.ollamaContext} tokens, thinking ${config.ollamaThink ? "on" : "off"}`
+    : `claude, model ${config.claudeModel}`;
+console.log(`Elmo is running (${aiDescription}, ${config.contextMessages} messages of context).`);
 const githubOwners = [...config.githubTokensByOwner.keys()];
 if (config.githubToken || githubOwners.length) {
   console.log(
