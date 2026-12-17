@@ -44,6 +44,9 @@ export const config = {
   ollamaContext: positiveInt("OLLAMA_CONTEXT", 32768),
   // Let thinking models reason before answering. Better answers, but often 5-10x slower on a local machine.
   ollamaThink: (process.env.OLLAMA_THINK ?? "false").toLowerCase() === "true",
+  // How long Ollama keeps the model in memory after a reply ("5m", "1h", "0" = unload right away).
+  // Elmo also unloads its models when it shuts down, so memory is freed when you stop it.
+  ollamaKeepAlive: parseKeepAlive(process.env.OLLAMA_KEEP_ALIVE),
 
   // --- GitHub PR reviews (optional) ---
   // One token that covers all your repos (they must share one owner for a fine-grained token).
@@ -56,6 +59,15 @@ export const config = {
     .map((r) => r.trim().toLowerCase())
     .filter(Boolean),
 };
+
+/** Ollama accepts a duration string ("30s", "5m", "1h") or a number of seconds ("0" = unload right away). */
+function parseKeepAlive(raw: string | undefined): string | number {
+  const value = (raw ?? "").trim();
+  if (!value) return "5m";
+  if (/^-?\d+$/.test(value)) return Number(value);
+  if (/^\d+(\.\d+)?(ms|s|m|h)$/.test(value)) return value;
+  throw new Error(`OLLAMA_KEEP_ALIVE must be a number of seconds or a duration like "5m", got "${raw}".`);
+}
 
 function parsePairs(value: string | undefined): Map<string, string> {
   const map = new Map<string, string>();

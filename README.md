@@ -81,6 +81,9 @@ It's free and nothing leaves your computer, but answers are usually weaker and s
 The first question after a while is slow because Ollama loads the model into memory.
 If replies seem to ignore earlier messages or a PR's code, raise `OLLAMA_CONTEXT` (uses more memory).
 
+The model stays in memory for `OLLAMA_KEEP_ALIVE` (5 minutes by default) after each reply, so the next
+question is fast. When you stop Elmo (Ctrl+C), it tells Ollama to unload its models and frees that memory.
+
 ## PR reviews (optional)
 
 Paste a GitHub pull request link in a mention:
@@ -121,6 +124,7 @@ A review sends much more text to Claude than a chat reply: roughly $0.05–$0.50
 | `OLLAMA_URL` | `http://localhost:11434` | Where Ollama runs |
 | `OLLAMA_CONTEXT` | `32768` | Tokens the local model can read at once |
 | `OLLAMA_THINK` | `false` | `true` lets thinking models reason first: better answers, much slower |
+| `OLLAMA_KEEP_ALIVE` | `5m` | How long the model stays in memory after a reply (`0` = unload right away) |
 | `REPLY_IN_THREAD` | `true` | `false` replies straight in the channel instead of a thread |
 | `GITHUB_TOKEN` | empty | GitHub token for PR reviews (empty = reviews off) |
 | `GITHUB_TOKENS` | empty | Per-owner tokens: `owner=token,owner2=token2` |

@@ -45,6 +45,7 @@ export async function ollamaChat(opts: {
         body: JSON.stringify({
           model: opts.model,
           stream: true,
+          keep_alive: config.ollamaKeepAlive,
           ...(withThink ? { think: config.ollamaThink } : {}),
           messages: [
             { role: "system", content: opts.system },
@@ -131,4 +132,32 @@ export async function ollamaChat(opts: {
   // Some models put their reasoning inline in <think> tags; that isn't meant for Slack.
   text = text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
   return { text, truncated: doneReason === "length" };
+}
+
+/**
+ * Frees the memory held by Elmo's models: asks Ollama to unload each of them that is loaded right now.
+ * Models Elmo doesn't use are left alone. Never throws; used on shutdown.
+ */
+export async function unloadOllamaModels(models: string[]): Promise<void> {
+  const wanted = new Set(models.filter(Boolean));
+  try {
+    const res = await fetch(`${config.ollamaUrl}/api/ps`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return;
+    const { models: loaded = [] } = (await res.json()) as { models?: { name: string }[] };
+    // Only unload models that are loaded: asking Ollama to unload one that isn't would load it first.
+    const toUnload = loaded.map((m) => m.name).filter((name) => wanted.has(name));
+    await Promise.all(
+      toUnload.map(async (model) => {
+        await fetch(`${config.ollamaUrl}/api/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model, keep_alive: 0 }),
+          signal: AbortSignal.timeout(5000),
+        });
+        console.log(`Unloaded ${model} from Ollama.`);
+      }),
+    );
+  } catch (error) {
+    console.error(`Could not unload models from Ollama: ${String(error)}`);
+  }
 }

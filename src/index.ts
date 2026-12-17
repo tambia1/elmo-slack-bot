@@ -5,7 +5,7 @@ import type { WebClient } from "@slack/web-api";
 import { askAI, reviewPullRequest } from "./claude.js";
 import { config } from "./config.js";
 import { fetchPullRequestForReview, findPullRequestLink, isRepoAllowed, tokenFor } from "./github.js";
-import { OllamaError } from "./ollama.js";
+import { OllamaError, unloadOllamaModels } from "./ollama.js";
 import { fetchContext } from "./slack-context.js";
 
 // Slack rejects messages longer than this.
@@ -186,4 +186,20 @@ if (config.githubToken || githubOwners.length) {
   );
 } else {
   console.log("PR reviews disabled (no GITHUB_TOKEN set).");
+}
+
+// On Ctrl+C or a stop signal, free the memory Ollama holds for Elmo's models before exiting.
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n${signal} received, Elmo is stopping...`);
+  await app.stop().catch(() => {});
+  if (config.aiProvider === "ollama") {
+    await unloadOllamaModels([config.ollamaModel, config.ollamaReviewModel]);
+  }
+  process.exit(0);
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(signal, () => void shutdown(signal));
 }
