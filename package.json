@@ -1,6 +1,6 @@
 {
   "name": "slack-bots",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Slack bots (Elmo, Grover) that answer @mentions with Claude or a local model, using recent channel messages as context.",
   "type": "module",
