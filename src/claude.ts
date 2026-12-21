@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.js";
 import { ollamaChat } from "./ollama.js";
+import { withPersonality } from "./personality.js";
 import type { ChatLine } from "./slack-context.js";
 
 // Created on first use, so Elmo can start without an Anthropic key when it runs on Ollama.
@@ -16,6 +17,7 @@ function refusalFallback() {
   return { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
 }
 
+// The fixed rules for chat replies; personality.md is added to them (see personality.ts).
 // Kept identical across requests so it can be prompt-cached.
 const SYSTEM_PROMPT = `You are Elmo, a friendly and helpful assistant who lives in a Slack workspace.
 People mention you (@Elmo) in a channel or thread, or message you directly in a DM, when they want your
@@ -42,10 +44,11 @@ function formatTranscript(lines: ChatLine[]): string {
 }
 
 export async function askAI(lines: ChatLine[]): Promise<string> {
+  const system = await withPersonality(SYSTEM_PROMPT);
   if (config.aiProvider === "ollama") {
     const result = await ollamaChat({
       model: config.ollamaModel,
-      system: SYSTEM_PROMPT,
+      system,
       user: formatTranscript(lines),
       maxTokens: 4000,
     });
@@ -58,7 +61,7 @@ export async function askAI(lines: ChatLine[]): Promise<string> {
     // Chat replies don't need deep reasoning; raise to "high" for harder questions.
     output_config: { effort: "medium" },
     ...refusalFallback(),
-    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: formatTranscript(lines) }],
   });
   return replyText(response);

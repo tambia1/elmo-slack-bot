@@ -84,6 +84,12 @@ If replies seem to ignore earlier messages or a PR's code, raise `OLLAMA_CONTEXT
 The model stays in memory for `OLLAMA_KEEP_ALIVE` (5 minutes by default) after each reply, so the next
 question is fast. When you stop Elmo (Ctrl+C), it tells Ollama to unload its models and frees that memory.
 
+## Personality
+
+Edit [`personality.md`](personality.md) to change how Elmo talks. Elmo reads it for every question, so changes
+apply to the next reply without a restart. Short, specific lines work best, especially with local models.
+It only affects chat replies; PR reviews stay neutral. Empty or delete the file for the default tone.
+
 ## PR reviews (optional)
 
 Paste a GitHub pull request link in a mention:
@@ -146,6 +152,8 @@ Elmo's personality and formatting rules are in the system prompt in [`src/claude
 | `src/index.ts` | Starts the Slack app and handles `app_mention` and direct messages |
 | `src/slack-context.ts` | Fetches the recent messages and turns Slack markup into readable text |
 | `src/claude.ts` | System prompts, and sends chat and PR reviews to Claude or Ollama |
+| `personality.md` | How Elmo talks in chat replies |
+| `src/personality.ts` | Adds `personality.md` to the chat system prompt |
 | `src/ollama.ts` | Calls a local Ollama model |
 | `src/github.ts` | Finds PR links and fetches the PR from GitHub |
 | `src/config.ts` | Reads settings from the environment |
