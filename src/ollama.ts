@@ -135,8 +135,8 @@ export async function ollamaChat(opts: {
 }
 
 /**
- * Frees the memory held by Elmo's models: asks Ollama to unload each of them that is loaded right now.
- * Models Elmo doesn't use are left alone. Never throws; used on shutdown.
+ * Frees the memory held by this bot's models: asks Ollama to unload each of them that is loaded right now.
+ * Other models are left alone. Never throws; used on shutdown.
  */
 export async function unloadOllamaModels(models: string[]): Promise<void> {
   const wanted = new Set(models.filter(Boolean));

@@ -1,7 +1,7 @@
 # Paste this into https://api.slack.com/apps -> Create New App -> From a manifest
 display_information:
   name: Elmo
-  description: Mention @Elmo (or DM Elmo) and Claude will answer, using the recent conversation as context.
+  description: Mention @Elmo (or DM Elmo) for an answer based on the recent conversation.
   background_color: "#c0392b"
 features:
   app_home:

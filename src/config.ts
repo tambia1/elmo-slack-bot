@@ -1,7 +1,9 @@
+import "./bot.js"; // loads the bot's .env, so it must come first
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`Missing required environment variable ${name}. See .env.example.`);
+    throw new Error(`Missing required environment variable ${name}. See .env.example for what goes in the bot's .env.`);
   }
   return value;
 }
@@ -45,7 +47,7 @@ export const config = {
   // Let thinking models reason before answering. Better answers, but often 5-10x slower on a local machine.
   ollamaThink: (process.env.OLLAMA_THINK ?? "false").toLowerCase() === "true",
   // How long Ollama keeps the model in memory after a reply ("5m", "1h", "0" = unload right away).
-  // Elmo also unloads its models when it shuts down, so memory is freed when you stop it.
+  // Bots also unload their models when they shut down, so memory is freed when you stop them.
   ollamaKeepAlive: parseKeepAlive(process.env.OLLAMA_KEEP_ALIVE),
 
   // --- GitHub PR reviews (optional) ---

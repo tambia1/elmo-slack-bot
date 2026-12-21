@@ -1,10 +1,11 @@
 import type { WebClient } from "@slack/web-api";
+import { bot } from "./bot.js";
 
 export interface ChatLine {
   author: string;
   text: string;
   ts: string;
-  isElmo: boolean;
+  isSelf: boolean;
 }
 
 /** Caches user ID -> display name so we don't call users.info for every message. */
@@ -32,7 +33,7 @@ async function humanize(client: WebClient, text: string, botUserId: string): Pro
   const ids = [...new Set([...text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((m) => m[1]))];
   const names = new Map<string, string>();
   for (const id of ids) {
-    names.set(id, id === botUserId ? "Elmo" : await userName(client, id));
+    names.set(id, id === botUserId ? bot.name : await userName(client, id));
   }
   return text
     .replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id: string) => `@${names.get(id) ?? id}`)
@@ -105,13 +106,13 @@ export async function fetchContext(opts: {
     if (m.subtype && !["bot_message", "thread_broadcast", "file_share", "me_message"].includes(m.subtype)) {
       continue;
     }
-    const isElmo = m.user === botUserId || (!!botId && m.bot_id === botId);
-    const author = isElmo
-      ? "Elmo"
+    const isSelf = m.user === botUserId || (!!botId && m.bot_id === botId);
+    const author = isSelf
+      ? bot.name
       : m.user
         ? await userName(client, m.user)
         : (m.username ?? "a bot");
-    lines.push({ author, text: await humanize(client, m.text, botUserId), ts: m.ts, isElmo });
+    lines.push({ author, text: await humanize(client, m.text, botUserId), ts: m.ts, isSelf });
   }
   return lines;
 }

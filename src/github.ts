@@ -31,7 +31,7 @@ const MAX_FILES = 300;
 
 /** Fetches everything Claude needs to review a PR, formatted as one text document. */
 export async function fetchPullRequestForReview(pr: PullRequestRef, token: string): Promise<string> {
-  const octokit = new Octokit({ auth: token, userAgent: "elmo-slack-bot" });
+  const octokit = new Octokit({ auth: token, userAgent: "slack-bot" });
   const { owner, repo, number } = pr;
 
   const { data: info } = await octokit.rest.pulls.get({ owner, repo, pull_number: number });

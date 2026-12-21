@@ -1,0 +1,32 @@
+# Paste this into https://api.slack.com/apps -> Create New App -> From a manifest
+display_information:
+  name: Grover
+  description: Mention @Grover (or DM Grover) for an answer based on the recent conversation.
+  background_color: "#2f6fde"
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true              # lets people DM Grover
+    messages_tab_read_only_enabled: false   # ...and actually type in that DM
+  bot_user:
+    display_name: Grover
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read   # receive @Grover mentions
+      - channels:history    # read recent messages in public channels
+      - groups:history      # read recent messages in private channels
+      - im:history          # read direct messages sent to Grover
+      - chat:write          # post replies
+      - users:read          # show people's names instead of user IDs
+settings:
+  event_subscriptions:
+    bot_events:
+      - app_mention
+      - message.im          # direct messages to Grover
+  interactivity:
+    is_enabled: false
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

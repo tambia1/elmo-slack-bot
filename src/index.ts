@@ -2,10 +2,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { RequestError } from "@octokit/request-error";
 import { App, type Logger, LogLevel } from "@slack/bolt";
 import type { WebClient } from "@slack/web-api";
+import { bot } from "./bot.js";
 import { askAI, reviewPullRequest } from "./claude.js";
 import { config } from "./config.js";
 import { fetchPullRequestForReview, findPullRequestLink, isRepoAllowed, tokenFor } from "./github.js";
 import { OllamaError, unloadOllamaModels } from "./ollama.js";
+import { registerModels, releaseModels } from "./running-bots.js";
 import { fetchContext } from "./slack-context.js";
 
 // Slack rejects messages longer than this.
@@ -18,7 +20,7 @@ const app = new App({
   logLevel: LogLevel.INFO,
 });
 
-/** A message Elmo should answer: an @mention in a channel, or a direct message. */
+/** A message the bot should answer: an @mention in a channel, or a direct message. */
 interface Question {
   channel: string;
   ts: string;
@@ -42,10 +44,10 @@ app.event("app_mention", async ({ event, client, context, logger }) => {
   );
 });
 
-// Direct messages: every message a person sends Elmo in its DM is a question, no @mention needed.
+// Direct messages: every message a person sends the bot in its DM is a question, no @mention needed.
 app.message(async ({ message, client, context, logger }) => {
   if (message.channel_type !== "im") return;
-  // Ignore edits, deletions, and bot messages (including Elmo's own replies).
+  // Ignore edits, deletions, and bot messages (including the bot's own replies).
   if (message.subtype !== undefined || ("bot_id" in message && message.bot_id)) return;
   if (!message.text) return;
 
@@ -72,11 +74,11 @@ async function answer(
   const time = new Date().toLocaleTimeString();
   console.log(`\n[${time}] ${pr ? "PR review" : "Question"} in ${question.channel}: ${oneLine(question.text)}`);
 
-  // Post a placeholder right away so people know Elmo is on it; we edit it with the answer.
+  // Post a placeholder right away so people know the bot is on it; we edit it with the answer.
   const placeholder = await client.chat.postMessage({
     channel: question.channel,
     thread_ts: threadTs,
-    text: pr ? `_Elmo is reviewing ${pr.owner}/${pr.repo}#${pr.number}..._` : "_Elmo is thinking..._",
+    text: pr ? `_${bot.name} is reviewing ${pr.owner}/${pr.repo}#${pr.number}..._` : `_${bot.name} is thinking..._`,
   });
 
   const finish = async (text: string) => {
@@ -171,13 +173,15 @@ function oneLine(text: string): string {
 }
 
 await app.start();
+const ollamaModels = [...new Set([config.ollamaModel, config.ollamaReviewModel])];
+if (config.aiProvider === "ollama") await registerModels(config.ollamaUrl, ollamaModels);
 const aiDescription =
   config.aiProvider === "ollama"
     ? `ollama at ${config.ollamaUrl}, model ${config.ollamaModel}` +
       (config.ollamaReviewModel !== config.ollamaModel ? `, reviews with ${config.ollamaReviewModel}` : "") +
       `, context ${config.ollamaContext} tokens, thinking ${config.ollamaThink ? "on" : "off"}`
     : `claude, model ${config.claudeModel}`;
-console.log(`Elmo is running (${aiDescription}, ${config.contextMessages} messages of context).`);
+console.log(`${bot.name} is running (${aiDescription}, ${config.contextMessages} messages of context).`);
 const githubOwners = [...config.githubTokensByOwner.keys()];
 if (config.githubToken || githubOwners.length) {
   console.log(
@@ -188,15 +192,16 @@ if (config.githubToken || githubOwners.length) {
   console.log("PR reviews disabled (no GITHUB_TOKEN set).");
 }
 
-// On Ctrl+C or a stop signal, free the memory Ollama holds for Elmo's models before exiting.
+// On Ctrl+C or a stop signal, free the memory Ollama holds for this bot's models before exiting,
+// unless another running bot still uses them.
 let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`\n${signal} received, Elmo is stopping...`);
+  console.log(`\n${signal} received, ${bot.name} is stopping...`);
   await app.stop().catch(() => {});
   if (config.aiProvider === "ollama") {
-    await unloadOllamaModels([config.ollamaModel, config.ollamaReviewModel]);
+    await unloadOllamaModels(await releaseModels(config.ollamaUrl, ollamaModels));
   }
   process.exit(0);
 }
