@@ -1,6 +1,6 @@
 {
   "name": "elmo-slack-bot",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Elmo: a Slack bot that answers @mentions with Claude, using recent channel messages as context.",
   "type": "module",
